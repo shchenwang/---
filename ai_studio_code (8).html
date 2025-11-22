@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣歷史百科：全史料終極完美版 (v14.2)</title>
+    
+    <!-- Leaflet CSS/JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        :root {
+            --primary: #2c3e50; --accent: #d35400; --highlight: #f1c40f;
+            --bg-light: #f8f9fa; --modal-bg: rgba(0, 0, 0, 0.95);
+            --btn-book: #27ae60; --text-main: #333;
+        }
+        * { box-sizing: border-box; }
+        body { font-family: "Microsoft JhengHei", "Heiti TC", sans-serif; margin: 0; background: var(--bg-light); display: flex; height: 100vh; overflow: hidden; }
+
+        /* Sidebar */
+        .sidebar { width: 260px; background: var(--primary); color: white; display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0; }
+        .sidebar-header { padding: 20px; text-align: center; background: #1a252f; border-bottom: 1px solid #34495e; font-weight: bold; }
+        .nav-item { padding: 12px 20px; cursor: pointer; transition: 0.2s; border-left: 4px solid transparent; border-bottom: 1px solid #34495e; font-size: 0.95rem; }
+        .nav-item:hover, .nav-item.active { background: #34495e; border-left-color: var(--highlight); color: var(--highlight); font-weight: bold; }
+
+        /* Main Content */
+        .main-content { flex: 1; padding: 20px 30px; overflow-y: auto; position: relative; scroll-behavior: smooth; }
+        .page { display: none; animation: fadeIn 0.3s; }
+        .page.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Layer 1: Timeline & Map */
+        .master-timeline { position: relative; max-width: 900px; margin: 0 auto; padding-left: 30px; }
+        .master-timeline::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 3px; background: #bdc3c7; }
+        .mt-group-title { font-size: 1.4rem; color: var(--primary); font-weight: bold; margin: 30px 0 15px -30px; background: #e9ecef; padding: 8px 15px; border-radius: 4px; display: inline-block; }
+        .mt-event { position: relative; margin-bottom: 15px; cursor: pointer; background: white; padding: 15px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 4px solid transparent; transition: 0.2s; }
+        .mt-event:hover { transform: translateX(5px); border-left-color: var(--accent); box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .mt-dot { position: absolute; left: -27px; top: 20px; width: 12px; height: 12px; background: white; border: 3px solid var(--primary); border-radius: 50%; z-index: 2; }
+        .mt-year { font-weight: bold; color: var(--accent); margin-right: 10px; font-size: 1.1rem; }
+        .mt-title { font-weight: bold; font-size: 1.1rem; color: #2d3436; }
+        .mt-desc { font-size: 0.9rem; color: #666; margin-top: 5px; display: block; }
+        .map-wrapper { width: 100%; height: 450px; border-radius: 8px; border: 2px solid #ccc; margin-bottom: 20px; z-index: 1; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+
+        /* Layer 2: Detail Modal */
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--modal-bg); z-index: 2000; justify-content: center; align-items: center; padding: 20px; }
+        .modal-content { background: white; width: 100%; max-width: 1100px; height: 90vh; border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; position: relative; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+        .modal-header { background: var(--primary); color: white; padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .modal-body { padding: 30px; overflow-y: auto; flex: 1; }
+        .detail-grid { display: grid; grid-template-columns: 1.8fr 1.2fr; gap: 25px; }
+        .info-block { background: #fff; padding: 20px; border: 1px solid #eee; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.02); }
+        .info-label { font-weight: bold; color: var(--primary); display: block; margin-bottom: 10px; border-bottom: 2px solid #f1c40f; padding-bottom: 5px; width: fit-content; font-size: 1.05rem; }
+        .sub-timeline { padding-left: 20px; margin: 0; list-style: none; }
+        .sub-timeline li { position: relative; margin-bottom: 12px; padding-left: 15px; border-left: 3px solid #bdc3c7; }
+        .sub-timeline li::before { content: ''; position: absolute; left: -8px; top: 6px; width: 13px; height: 13px; background: var(--accent); border-radius: 50%; border: 2px solid white; }
+        .st-time { font-weight: bold; color: #555; font-size: 0.95rem; display: block; margin-bottom: 3px; }
+        .exam-box { background: #fff3e0; border-left: 5px solid #ff9800; padding: 20px; border-radius: 8px; }
+        .exam-box h4 { margin: 0 0 10px 0; color: #e65100; font-size: 1.1rem; }
+        .exam-list { padding-left: 20px; margin: 0; color: #bf360c; font-weight: 500; }
+        .exam-list li { margin-bottom: 8px; }
+        .figure-chip { display: inline-block; background: #e0f7fa; color: #006064; padding: 6px 14px; border-radius: 20px; font-size: 0.95rem; margin: 0 8px 8px 0; font-weight: bold; cursor: pointer; transition: 0.2s; border: 1px solid transparent; }
+        .figure-chip:hover { background: #b2ebf2; transform: translateY(-2px); box-shadow: 0 2px 5px rgba(0,0,0,0.15); }
+
+        /* Layer 3: Textbook Button & Modal */
+        .textbook-btn { display: block; width: 100%; background: var(--btn-book); color: white; text-align: center; padding: 18px; border-radius: 8px; font-size: 1.2rem; font-weight: bold; cursor: pointer; border: none; transition: 0.2s; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-top: auto; }
+        .textbook-btn:hover { background: #219150; transform: translateY(-2px); box-shadow: 0 6px 10px rgba(0,0,0,0.15); }
+        .layer3-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 3000; justify-content: center; align-items: center; }
+        .layer3-content { background: white; width: 850px; max-height: 85vh; border-radius: 10px; padding: 40px; overflow-y: auto; position: relative; box-shadow: 0 15px 50px rgba(0,0,0,0.7); border-top: 10px solid var(--btn-book); animation: slideUp 0.3s; }
+        .layer3-title { font-size: 1.8rem; font-weight: bold; color: var(--primary); margin-bottom: 25px; border-bottom: 1px solid #ddd; padding-bottom: 15px; }
+        .layer3-text { font-size: 1.2rem; line-height: 2; color: #222; text-align: justify; white-space: pre-line; font-family: "Microsoft JhengHei", serif; }
+        .close-layer3 { position: absolute; right: 25px; top: 25px; font-size: 2.5rem; cursor: pointer; color: #888; }
+
+        /* Person Modal */
+        .person-card { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; width: 450px; padding: 30px; border-radius: 10px; box-shadow: 0 20px 50px rgba(0,0,0,0.6); z-index: 3500; display: none; border-top: 6px solid #3498db; animation: popIn 0.3s; }
+        .close-person { position: absolute; right: 15px; top: 10px; cursor: pointer; font-size: 1.5rem; color: #888; }
+
+        /* Comparison Table */
+        .comp-section { background: white; padding: 25px; border-radius: 8px; margin-bottom: 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .comp-table { width: 100%; border-collapse: collapse; }
+        .comp-table th { background: var(--primary); color: white; padding: 12px; text-align: left; font-size: 1.05rem; }
+        .comp-table td { padding: 12px; border-bottom: 1px solid #eee; font-size: 1rem; }
+        .col-year { width: 15%; font-weight: bold; color: var(--accent); }
+
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes popIn { from { transform: translate(-50%, -50%) scale(0.9); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+        @media (max-width: 768px) {
+            .sidebar { width: 100%; height: auto; flex-direction: row; overflow-x: auto; }
+            .detail-grid { grid-template-columns: 1fr; }
+            .layer3-content { width: 95%; padding: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="sidebar-header">🇹🇼 台灣歷史百科 (v14.2)</div>
+    <div class="nav-item active" onclick="switchPage('home')">📜 全時序總覽</div>
+    <div class="nav-item" onclick="switchPage('pre')">1. 🗿 史前時代</div>
+    <div class="nav-item" onclick="switchPage('dutch')">2. 🚢 荷西與鄭氏</div>
+    <div class="nav-item" onclick="switchPage('qing_early')">3. 🌾 清領前期</div>
+    <div class="nav-item" onclick="switchPage('qing_late')">4. 🚂 清領後期</div>
+    <div class="nav-item" onclick="switchPage('jp')">5. ⛩️ 日治時期</div>
+    <div class="nav-item" onclick="switchPage('roc')">6. 🇹🇼 戰後民國</div>
+</div>
+
+<div class="main-content">
+    <!-- Layer 1: Home -->
+    <div id="home" class="page active">
+        <h1 style="text-align:center; color:var(--primary);">📜 歷史長河：中外對照 & 事件總覽</h1>
+        <div class="comp-section">
+            <h3 style="margin-top:0; color:var(--primary);">🌍 中外大事 vs 🇹🇼 台灣發展對照表</h3>
+            <table class="comp-table">
+                <thead><tr><th class="col-year">年代</th><th>世界與中國大事</th><th>台灣歷史發展</th></tr></thead>
+                <tbody id="comparison-body"></tbody>
+            </table>
+        </div>
+        <div id="master-timeline" class="master-timeline"></div>
+    </div>
+    <!-- Era Pages -->
+    <div id="pre" class="page"></div>
+    <div id="dutch" class="page"></div>
+    <div id="qing_early" class="page"></div>
+    <div id="qing_late" class="page"></div>
+    <div id="jp" class="page"></div>
+    <div id="roc" class="page"></div>
+</div>
+
+<!-- Layer 2: Detail Modal -->
+<div class="modal-overlay" id="event-modal" onclick="closeEventModal()">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <h2 id="m-title" style="margin:0;"></h2>
+            <span style="font-size:2rem; cursor:pointer;" onclick="closeEventModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <p id="m-desc" style="font-size:1.15rem; line-height:1.6; color:#333; margin-bottom:20px; padding-bottom:15px; border-bottom:1px solid #eee;"></p>
+            <div class="detail-grid">
+                <div>
+                    <div class="info-block"><span class="info-label">🤔 起因 (Cause)</span><p id="m-cause" style="margin:0; color:#555; font-size:1.05rem;"></p></div>
+                    <div class="info-block"><span class="info-label">⏱️ 詳細經過 (Timeline)</span><ul id="m-subtimeline" class="sub-timeline"></ul></div>
+                    <div class="info-block"><span class="info-label">🚀 影響 (Impact)</span><p id="m-impact" style="margin:0; color:#555; font-size:1.05rem;"></p></div>
+                </div>
+                <div>
+                    <div class="info-block" style="background:#f1f8e9; border-color:#c5e1a5;"><span class="info-label" style="color:#33691e;">👥 關鍵人物 (點擊看小傳)</span><div id="m-figures"></div></div>
+                    <div class="exam-box"><h4>🔥 私中考點 & 陷阱</h4><ul id="m-exam-list" class="exam-list"></ul></div>
+                </div>
+            </div>
+            <button class="textbook-btn" onclick="openTextbookModal()">📖 閱讀三版課文統整內容 (完整學習)</button>
+        </div>
+    </div>
+</div>
+
+<!-- Layer 3: Textbook Modal -->
+<div class="layer3-overlay" id="textbook-modal" onclick="closeTextbookModal()">
+    <div class="layer3-content" onclick="event.stopPropagation()">
+        <span class="close-layer3" onclick="closeTextbookModal()">&times;</span>
+        <div id="tb-title" class="layer3-title"></div>
+        <div id="tb-content" class="layer3-text"></div>
+    </div>
+</div>
+
+<!-- Person Modal -->
+<div class="person-card" id="person-modal" onclick="event.stopPropagation()">
+    <span class="close-person" onclick="closePersonModal()">&times;</span>
+    <h3 id="p-name" style="margin:0 0 5px 0; color:var(--primary); font-size:1.5rem;"></h3>
+    <div id="p-role" style="background:#eee; display:inline-block; padding:4px 10px; border-radius:4px; font-size:0.9rem; color:#555; margin-bottom:15px;"></div>
+    <p id="p-desc" style="line-height:1.6; color:#333; font-size:1.05rem;"></p>
+    <div style="margin-top:15px; padding-top:15px; border-top:1px dashed #ccc; color:#d35400;"><strong>⚠️ 考試關鍵字：</strong> <span id="p-exam"></span></div>
+</div>
+
+<script>
+    let currentEvent = null;
+
+    // 1. 中外對照表
+    const comparisonData = [
+        {y:"約5萬年前", w:"舊石器時代晚期", t:"長濱文化 (用火無農)"},
+        {y:"約7000年前", w:"黃河、長江流域發展農業", t:"大坌坑文化 (農業出現)"},
+        {y:"1624年", w:"大航海時代 (荷、西)", t:"荷蘭佔領台南，進入信史"},
+        {y:"1662年", w:"清康熙帝即位", t:"鄭成功驅荷"},
+        {y:"1684年", w:"清朝平定三藩", t:"施琅攻台，設台灣府"},
+        {y:"1860年", w:"英法聯軍", t:"開港通商 (茶、糖、樟腦)"},
+        {y:"1895年", w:"甲午戰爭", t:"馬關條約，日治開始"},
+        {y:"1911年", w:"辛亥革命，民國成立", t:"日治中期 (武裝轉政治)"},
+        {y:"1945年", w:"二戰結束", t:"中華民國接收台灣"},
+        {y:"1979年", w:"中美斷交", t:"美麗島事件"},
+        {y:"2002年", w:"全球化趨勢", t:"台灣加入WTO"},
+        {y:"2007年", w:"智慧型手機興起", t:"高鐵通車，一日生活圈"}
+    ];
+
+    // 2. 人物資料庫 (38位)
+    const personDB = {
+        "長濱人":{role:"舊石器人類",desc:"生活在海蝕洞，已知用火，無農業。",exam:"八仙洞、打製石器。"},
+        "南關里人":{role:"新石器早期人類",desc:"在南科發現最早的稻米與小米化石。",exam:"台灣最早農業遺跡、南科遺址。"},
+        "濱田彌兵衛":{role:"日本商人",desc:"因貿易稅糾紛綁架荷蘭長官奴易茲。",exam:"台日荷三角關係。"},
+        "甘治士":{role:"荷蘭傳教士",desc:"創立新港文書，深入原住民部落傳教。",exam:"羅馬拼音、番仔契。"},
+        "鄭成功":{role:"延平郡王",desc:"驅逐荷蘭，建立首個漢人政權。",exam:"國姓爺、鹿耳門。"},
+        "揆一":{role:"荷蘭末代長官",desc:"死守熱蘭遮城9個月後投降。",exam:"《被遺誤的台灣》。"},
+        "陳永華":{role:"東寧總制",desc:"輔佐鄭經，建立孔廟、推動科舉。",exam:"全台首學、鄭氏諸葛。"},
+        "施琅":{role:"清朝將領",desc:"澎湖海戰敗鄭，建議康熙留台。",exam:"渡台禁令。"},
+        "朱一貴":{role:"民變領袖",desc:"鴨母王，清代最早大規模民變。",exam:"中興王、內門。"},
+        "林爽文":{role:"天地會領袖",desc:"清代最大規模民變，福康安平定。",exam:"諸羅改嘉義。"},
+        "戴潮春":{role:"民變領袖",desc:"清代歷時最久民變(咸豐年間)。",exam:"影響中部。"},
+        "施世榜":{role:"水利墾戶",desc:"興建八堡圳灌溉彰化。",exam:"八堡圳。"},
+        "郭錫瑠":{role:"水利墾戶",desc:"興建瑠公圳灌溉台北。",exam:"瑠公圳。"},
+        "曹謹":{role:"知縣",desc:"官方興建曹公圳灌溉高雄。",exam:"曹公圳。"},
+        "馬偕":{role:"傳教士",desc:"北台傳教、醫療、教育。",exam:"牛津學堂、淡水。"},
+        "沈葆楨":{role:"欽差大臣",desc:"牡丹社事件後來台，開山撫番。",exam:"廢禁令、億載金城。"},
+        "李仙得":{role:"美國外交官",desc:"羅發號事件後與卓杞篤簽訂南岬之盟。",exam:"羅發號事件、南岬之盟。"},
+        "卓杞篤":{role:"排灣族頭目",desc:"瑯嶠十八社大頭目，與李仙得談判。",exam:"南岬之盟。"},
+        "劉銘傳":{role:"首任巡撫",desc:"中法戰爭保台，推動現代化。",exam:"鐵路(基隆-新竹)。"},
+        "後藤新平":{role:"民政長官",desc:"奠定日治基礎，舊慣調查。",exam:"生物學原理、六三法。"},
+        "八田與一":{role:"工程師",desc:"建嘉南大圳。",exam:"烏山頭水庫。"},
+        "磯永吉":{role:"農業專家",desc:"培育蓬萊米，使台灣成為日本糧倉。",exam:"蓬萊米之父。"},
+        "蔣渭水":{role:"社會運動家",desc:"成立民眾黨，臨床講義。",exam:"台灣孫中山。"},
+        "莫那魯道":{role:"頭目",desc:"發動霧社事件。",exam:"賽德克族。"},
+        "蔣經國":{role:"總統",desc:"十大建設、解嚴。",exam:"經濟奇蹟。"},
+        "李登輝":{role:"總統",desc:"首位民選總統，推動民主。",exam:"寧靜革命。"},
+        "陳儀":{role:"行政長官",desc:"戰後接收台灣，二二八事件時主政。",exam:"行政長官公署。"},
+        "陳誠":{role:"省主席",desc:"推動土地改革。",exam:"三七五減租。"},
+        "唐景崧":{role:"民主國總統",desc:"乙未戰爭時被推為總統，後潛逃。",exam:"藍地黃虎旗。"},
+        "余清芳":{role:"抗日領袖",desc:"發動噍吧哖事件(西來庵)。",exam:"最後武裝抗日。"},
+        "林獻堂":{role:"政治領袖",desc:"領導文協與議會請願。",exam:"台灣議會之父。"},
+        "孤拔":{role:"法軍將領",desc:"攻打基隆淡水，佔領澎湖病逝。",exam:"死於澎湖。"},
+        "南島語族":{role:"史前人類",desc:"台灣原住民的祖先，擴散至太平洋。",exam:"大坌坑文化、粗繩紋陶。"},
+        "奴易茲":{role:"荷蘭長官",desc:"得罪日本人被綁架，後引渡日本監禁。",exam:"濱田彌兵衛事件。"},
+        "小林躋造":{role:"台灣總督",desc:"推行皇民化運動。",exam:"工業化、南進基地化。"},
+        "施明德":{role:"民主鬥士",desc:"美麗島事件總指揮。",exam:"軍法大審。"},
+        "呂秀蓮":{role:"副總統",desc:"美麗島事件受刑人，推動婦權。",exam:"黨外運動。"},
+        "康熙皇帝":{role:"清朝皇帝",desc:"平定台灣，設台灣府。",exam:"納入版圖。"}
+    };
+
+    // 3. 歷史事件資料庫 (Full)
+    const historyDB = {
+        'pre': { title:"史前時代", desc:"考古文化。", center:[23.5,121], zoom:7, events:[
+            {year:"舊石器", title:"長濱文化", desc:"已知用火無農。", cause:"冰河遷移。", figures:["長濱人"], subTimeline:[{t:"特徵",e:"打製石器、海蝕洞。"}], impact:"開啟史前史。", examFocus:["八仙洞。"], textbook:"【康軒/南一/翰林統整】\n長濱文化距今約五萬年前，位於台東長濱鄉八仙洞，是台灣目前已知最早的人類。當時人類居住在海蝕洞中，使用打製石器，會用火，但還不會農耕與製作陶器，過著採集與漁獵的生活。", mapPoints:[[23.398,121.486,"八仙洞"]]},
+            {year:"新石器早期", title:"大坌坑/南關里", desc:"農業起源。", cause:"技術傳入。", figures:["南島語族","南關里人"], subTimeline:[{t:"大坌坑",e:"繩紋陶。"},{t:"南關里",e:"最早稻米遺址。"}], impact:"人類定居。", examFocus:["南關里(南科)。"], textbook:"【康軒/南一/翰林統整】\n大坌坑文化是台灣最早的農業文化，特色是粗繩紋陶。而在台南科學園區發現的南關里遺址，出土了台灣最早的稻米與小米化石，證明當時人類已經開始定居並從事農耕。", mapPoints:[[25.138,121.401,"大坌坑"],[23.113,120.276,"南關里(南科)"]]},
+            {year:"新石器晚期", title:"卑南與圓山", desc:"史前文化高峰。", cause:"社會成熟。", figures:["卑南人"], subTimeline:[{t:"卑南",e:"石板棺、玉器。"},{t:"圓山",e:"貝塚。"}], impact:"嚴謹社會階級。", examFocus:["卑南玉器vs圓山貝塚。"], textbook:"【康軒/南一/翰林統整】\n到了新石器晚期，社會組織更為複雜。東部的卑南文化（台東）出土大量排列整齊的石板棺與精美玉器（如人獸形玉玦），顯示當時已有嚴謹的社會階級與宗教觀念。北部的圓山文化（台北）則以巨大的貝塚聞名，顯示當時人類大量食用貝類。", mapPoints:[[22.791,121.121,"卑南遺址"],[25.071,121.529,"圓山遺址"]]},
+            {year:"金屬器", title:"十三行文化", desc:"煉鐵貿易。", cause:"航海發達。", figures:["凱達格蘭族"], subTimeline:[{t:"發現",e:"煉鐵爐。"},{t:"貿易",e:"外國錢幣。"}], impact:"納入貿易圈。", examFocus:["人面陶罐。"], textbook:"【康軒/南一/翰林統整】\n距今約兩千年前，北台灣進入金屬器時代。十三行文化人（位於新北八里）已掌握煉鐵技術，並擁有精湛的製陶工藝，代表文物是「人面陶罐」。出土的瑪瑙珠、玻璃珠與中國銅錢，證明他們已有活躍的海外貿易行為。他們被認為是平埔族凱達格蘭族的祖先。", mapPoints:[[25.156,121.402,"十三行"]]}
+        ]},
+        'dutch': { title:"荷西與鄭氏", desc:"大航海競逐。", center:[23.2,120.5], zoom:7.5, events:[
+            {year:"1624", title:"荷蘭建熱蘭遮城", desc:"VOC轉運站。", cause:"明朝拒通商。", figures:["揆一"], subTimeline:[{t:"據點",e:"熱蘭遮城(安平)。"}], impact:"信史開始。", examFocus:["轉口貿易。"], textbook:"【康軒/南一/翰林統整】\n1624年，荷蘭東印度公司佔領大員（今台南安平），興建熱蘭遮城作為行政中心，後又在赤崁興建普羅民遮城作為商業中心。他們將台灣作為東亞貿易的轉運站，把中國的絲綢運往日本，並將台灣的鹿皮、蔗糖運銷海外。", mapPoints:[[23.001,120.160,"熱蘭遮城"]]},
+            {year:"1626", title:"西班牙佔領北部", desc:"基隆淡水。", cause:"競爭貿易。", figures:[], subTimeline:[{t:"1626",e:"建聖薩爾瓦多城。"},{t:"1628",e:"建聖多明哥城。"}], impact:"傳天主教。", examFocus:["北西南荷。"], textbook:"【康軒/南一/翰林統整】\n西班牙人為了不讓荷蘭獨佔利益，於1626年佔領北台灣，在基隆和平島興建聖薩爾瓦多城，後又在淡水興建聖多明哥城。西班牙人除了貿易外，更積極傳播天主教，並開採硫磺。後於1642年被荷蘭人驅逐。", mapPoints:[[25.159,121.775,"聖薩爾瓦多城(基隆)"],[25.176,121.432,"聖多明哥城(淡水)"]]},
+            {year:"1628", title:"濱田彌兵衛事件", desc:"日荷貿易衝突。", cause:"徵稅糾紛。", figures:["濱田彌兵衛","奴易茲"], subTimeline:[{t:"衝突",e:"綁架長官。"}], impact:"貿易競爭。", examFocus:["三角關係。"], textbook:"【康軒/南一/翰林統整】\n日本商人濱田彌兵衛因不滿荷蘭人徵收貨物輸出稅，率眾綁架荷蘭長官奴易茲。此事反映了當時台灣作為國際貿易據點，各國勢力(日、荷、漢)在此激烈的商業競爭。", mapPoints:[[23.001,120.160,"熱蘭遮城"]]},
+            {year:"1636", title:"新港文書", desc:"羅馬拼音。", cause:"傳教。", figures:["甘治士"], subTimeline:[{t:"用途",e:"契約。"}], impact:"最早文字。", examFocus:["番仔契。"], textbook:"【康軒/南一/翰林統整】\n荷蘭傳教士為了傳教與管理，利用羅馬拼音拼寫西拉雅族語言，稱為「新港文」。這套文字不僅用於翻譯聖經，荷蘭人離開後，原住民仍繼續使用它與漢人簽訂土地契約，俗稱「番仔契」，使用長達一百多年。", mapPoints:[[23.045,120.250,"新港社"]]},
+            {year:"1642", title:"荷蘭驅逐西班牙", desc:"統一全島。", cause:"西國力衰。", figures:[], subTimeline:[{t:"戰役",e:"攻下基隆。"}], impact:"獨佔統治。", examFocus:["1642年。"], textbook:"【康軒/南一/翰林統整】\n由於日本鎖國加上菲律賓南部動亂，西班牙決定減少在台駐軍。1642年，荷蘭人趁機北上進攻基隆，將西班牙人驅逐出境，從此荷蘭獨佔全台灣的統治權，這也是台灣歷史上第一次全島統一治理。", mapPoints:[[25.159,121.775,"基隆戰場"]]},
+            {year:"1652", title:"郭懷一事件", desc:"漢人抗暴。", cause:"重稅。", figures:["郭懷一"], subTimeline:[{t:"鎮壓",e:"聯合原住民。"}], impact:"建普羅民遮城。", examFocus:["經濟壓榨。"], textbook:"【康軒/南一/翰林統整】\n荷蘭人對漢人課徵重稅（人頭稅），引起漢人強烈不滿。1652年，農民領袖郭懷一率眾在赤崁起義。荷蘭人動員士兵，並採取「以番制漢」策略，利用原住民協助鎮壓，造成數千漢人被殺。事後荷蘭人加強戒備，興建磚石造的普羅民遮城（赤崁樓）加強防禦。", mapPoints:[[23.064,120.250,"永康"]]},
+            {year:"1661", title:"鄭成功攻台", desc:"建漢人政權。", cause:"反清基地。", figures:["鄭成功","揆一"], subTimeline:[{t:"登陸",e:"鹿耳門。"}], impact:"明鄭開始。", examFocus:["圍城9個月。"], textbook:"【康軒/南一/翰林統整】\n1661年，鄭成功為了建立反清復明的基地，率軍進攻台灣。他利用大潮通過鹿耳門水道，先攻下普羅民遮城，再包圍熱蘭遮城。經過九個月的圍城，荷蘭長官揆一彈盡援絕，終於投降，結束了荷蘭在台38年的統治。", mapPoints:[[23.041,120.125,"鹿耳門"]]},
+            {year:"1662", title:"鄭氏治台", desc:"建設。", cause:"抗清。", figures:["陳永華"], subTimeline:[{t:"文教",e:"孔廟。"}], impact:"漢文化紮根。", examFocus:["全台首學。"], textbook:"【康軒/南一/翰林統整】\n鄭成功去世後，鄭經繼位，在陳永華（被譽為鄭氏諸葛）的輔佐下，積極建設台灣。他們在台南建立全台首座孔廟（全台首學），推動科舉制度，並實施軍屯政策（如左營、新營等地名），解決糧食問題，奠定漢人文化在台基礎。", mapPoints:[[22.990,120.203,"孔廟"]]}
+        ]},
+        'qing_early': { title:"清領前期", desc:"移民與開發。", center:[23.8,120.6], zoom:7, events:[
+            {year:"1684", title:"渡台禁令", desc:"限移民。", cause:"防變。", figures:["施琅"], subTimeline:[{t:"內容",e:"禁攜眷。"}], impact:"羅漢腳多。", examFocus:["社會失衡。"], textbook:"【康軒/南一/翰林統整】\n清朝派施琅攻下台灣後，為了防止台灣再次成為反清基地，頒布了嚴格的「渡台禁令」。規定移民需申請照單，且禁止攜帶家眷。這導致台灣社會長期男多女少，充滿單身漢（羅漢腳），社會治安敗壞，械鬥頻繁。", mapPoints:[[22.999,120.227,"府城"]]},
+            {year:"1700s", title:"一府二鹿三艋舺", desc:"三大港市。", cause:"河港貿易。", figures:[], subTimeline:[{t:"順序",e:"南->中->北。"}], impact:"都市發展。", examFocus:"由南向北。", textbook:"【康軒/南一/翰林統整】\n清代台灣西部沿海港口興起，形成「一府（台南）、二鹿（鹿港）、三艋舺（萬華）」的繁榮景象。這反映了台灣早期的開發順序是由南向北，且主要依賴河港貿易。後來因河道淤積，部分港口逐漸沒落。", mapPoints:[[22.99,120.20,"一府(台南)"],[24.05,120.43,"二鹿(鹿港)"],[25.03,121.49,"三艋舺(萬華)"]]},
+            {year:"1719", title:"八堡圳", desc:"最大水利。", cause:"農業。", figures:["施世榜"], subTimeline:[{t:"水源",e:"濁水溪。"}], impact:"彰化米倉。", examFocus:["施世榜建。"], textbook:"【康軒/南一/翰林統整】\n清領時期，為了開墾農田，興建了許多水利設施。施世榜在彰化興建的「八堡圳」，引濁水溪灌溉，是當時全台最大的水利工程，使彰化平原成為台灣重要的米倉。", mapPoints:[[23.805,120.615,"八堡圳"]]},
+            {year:"1721", title:"朱一貴事件", desc:"最早民變。", cause:"官逼民反。", figures:["朱一貴"], subTimeline:[{t:"起義",e:"內門起事。"}], impact:"立碑。", examFocus:["鴨母王。"], textbook:"【康軒/南一/翰林統整】\n朱一貴人稱「鴨母王」，因不滿官員苛政，在高雄內門發動起義，攻佔台灣府城，自稱「中興王」。這是清代最早的大規模民變，但後來因閩粵內鬨而失敗。", mapPoints:[[22.909,120.457,"內門"]]},
+            {year:"1740", title:"瑠公圳", desc:"台北水利。", cause:"開發台北。", figures:["郭錫瑠"], subTimeline:[{t:"水源",e:"新店溪。"}], impact:"台北發展。", examFocus:["郭錫瑠。"], textbook:"【康軒/南一/翰林統整】\n郭錫瑠為了灌溉台北盆地的農田，變賣家產興建「瑠公圳」，引新店溪的水源，經過多年的努力終於完成，極大促進了台北地區的農業發展。", mapPoints:[[25.021,121.534,"瑠公圳"]]},
+            {year:"1786", title:"林爽文事件", desc:"最大民變。", cause:"天地會。", figures:["林爽文","福康安"], subTimeline:[{t:"平定",e:"福康安。"}], impact:"諸羅改嘉義。", examFocus:["福康安碑。"], textbook:"【康軒/南一/翰林統整】\n林爽文是天地會領袖，因官方取締過嚴而起義，勢力遍及全台，是清代規模最大的民變。乾隆皇帝派福康安來台平定，並為了嘉獎諸羅縣民協助清軍，將「諸羅」改名為「嘉義」。", mapPoints:[[24.103,120.686,"大里"]]},
+            {year:"1800s", title:"分類械鬥", desc:"族群衝突。", cause:"爭地。", figures:[], subTimeline:[{t:"種類",e:"漳泉/閩粵。"}], impact:"動亂。", examFocus:["社會現象。"], textbook:"【康軒/南一/翰林統整】\n因祖籍不同與爭奪資源，台灣社會常發生分類械鬥，如漳泉械鬥、閩粵械鬥。為了自保，居民常有「結首」或「隘門」等防禦設施。", mapPoints:[[25.03,121.50,"頂下郊拚"]]},
+            {year:"1837", title:"曹公圳", desc:"官方水利。", cause:"改善高雄。", figures:["曹謹"], subTimeline:[{t:"興建",e:"鳳山知縣。"}], impact:"鳳山豐收。", examFocus:["唯一官建。"], textbook:"【康軒/南一/翰林統整】\n不同於八堡圳與瑠公圳是民間集資，高雄的「曹公圳」是由鳳山知縣曹謹主導興建的官方水利工程，改善了高雄平原的灌溉問題。", mapPoints:[[22.627,120.350,"曹公圳"]]},
+            {year:"1862", title:"戴潮春事件", desc:"最久民變。", cause:"地方勢力。", figures:["戴潮春"], subTimeline:[{t:"歷時",e:"三年。"}], impact:"耗損。", examFocus:["清代三大民變。"], textbook:"【康軒/南一/翰林統整】\n戴潮春事件發生於晚清，歷時三年多，是清代歷時最久的民變。影響範圍主要在中部地區，顯示當時地方豪強勢力對政府構成巨大威脅。", mapPoints:[[24.147,120.673,"台中"]]}
+        ]},
+        'qing_late': { title:"清領後期", desc:"開港建省。", center:[24.5,121], zoom:7.5, events:[
+            {year:"1860", title:"開港通商", desc:"重心北移。", cause:"英法聯軍。", figures:["馬偕"], subTimeline:[{t:"出口",e:"茶糖樟腦。"}], impact:"台北繁榮。", examFocus:["茶樟在北。"], textbook:"【康軒/南一/翰林統整】\n英法聯軍戰敗後，台灣被迫開放淡水、基隆、安平、打狗四港。外商設立洋行，大量出口茶葉、樟腦與蔗糖。由於茶與樟腦產地在北部，促使台灣經濟重心由南向北移動，後來清廷更增設了台北府。", mapPoints:[[25.172,121.442,"淡水港"],[22.617,120.270,"打狗港"]]},
+            {year:"1867", title:"羅發號事件", desc:"美軍與原住民衝突。", cause:"美商船觸礁。", figures:["李仙得","卓杞篤"], subTimeline:[{t:"談判",e:"南岬之盟。"}], impact:"國際關注。", examFocus:["南岬之盟。"], textbook:"【康軒/南一/翰林統整】\n美商羅發號在恆春外海觸礁，船員誤闖原住民領地遭殺害。美軍李仙得與排灣族頭目卓杞篤談判，簽訂「南岬之盟」，承諾保護船難者。這是台灣原住民與外國勢力簽訂的第一個國際協議。", mapPoints:[[21.94,120.78,"恆春(南岬)"]]},
+            {year:"1874", title:"牡丹社事件", desc:"日軍侵台。", cause:"琉球民遇難。", figures:["沈葆楨"], subTimeline:[{t:"對策",e:"開山撫番。"}], impact:"轉積極。", examFocus:["廢禁令。"], textbook:"【康軒/南一/翰林統整】\n日本藉口琉球漁民被原住民殺害，出兵攻打屏東牡丹社。清廷派欽差大臣沈葆楨來台，他廢除了渡台禁令，推動開山撫番（開闢八通關古道），並興建億載金城加強海防，治台政策由消極轉為積極。", mapPoints:[[22.115,120.762,"牡丹社"],[22.986,120.158,"億載金城"],[23.510,121.050,"八通關古道"]]},
+            {year:"1884", title:"中法戰爭", desc:"法軍攻台。", cause:"越南問題。", figures:["劉銘傳","孤拔"], subTimeline:[{t:"戰略",e:"棄基保滬。"}], impact:"建省。", examFocus:["孤拔死澎湖。"], textbook:"【康軒/南一/翰林統整】\n中法戰爭爆發，法軍攻打基隆與淡水。劉銘傳採取「棄基保滬」策略，成功守住淡水。法軍轉攻澎湖，孤拔將軍病死於此。戰後清廷體認台灣海防重要，於1885年宣佈台灣建省，劉銘傳任首任巡撫。", mapPoints:[[25.176,121.432,"淡水戰場"],[23.565,119.615,"澎湖(孤拔墓)"]]},
+            {year:"1885", title:"劉銘傳新政", desc:"現代化。", cause:"建省。", figures:["劉銘傳"], subTimeline:[{t:"建設",e:"鐵路電報。"}], impact:"奠基。", examFocus:["鐵路基隆新竹。"], textbook:"【康軒/南一/翰林統整】\n劉銘傳擔任首任巡撫期間，積極推動洋務運動。他興建了台灣第一條鐵路（基隆至新竹），架設電報線，設立郵政局，並購買輪船行駛台灣與大陸之間，奠定了台灣現代化的基礎。", mapPoints:[[25.131,121.739,"基隆車站"],[24.801,120.971,"新竹車站"]]}
+        ]},
+        'jp': { title:"日治時期", desc:"殖民現代化。", center:[24,120.8], zoom:7.5, events:[
+            {year:"1895", title:"台灣民主國", desc:"乙未抗日。", cause:"割讓。", figures:["唐景崧"], subTimeline:[{t:"結果",e:"失敗。"}], impact:"武裝抗日。", examFocus:["藍地黃虎旗。"], textbook:"【康軒/南一/翰林統整】\n馬關條約割讓台灣，台灣仕紳成立「台灣民主國」抗日，推舉唐景崧為總統，制定藍地黃虎旗。但日軍登陸後唐景崧潛逃，最終失敗，開啟了長達20年的武裝抗日。", mapPoints:[[25.042,121.515,"台北城"]]},
+            {year:"1898", title:"後藤新平施政", desc:"基礎建設。", cause:"殖民。", figures:["後藤新平"], subTimeline:[{t:"三策",e:"舊慣、戶口。"}], impact:"現代化。", examFocus:["六三法。"], textbook:"【康軒/南一/翰林統整】\n後藤新平推動土地調查、戶口普查、統一度量衡。依據「六三法」，總督擁有立法權，實施特別統治，奠定了日治時期的統治基礎。", mapPoints:[[25.04,121.51,"總督府"]]},
+            {year:"1900s", title:"差別教育體制", desc:"不平等教育。", cause:"同化與歧視。", figures:[], subTimeline:[{t:"小學校",e:"日人。"},{t:"公學校",e:"台人。"}], impact:"教育普及。", examFocus:["公學校vs小學校。"], textbook:"【康軒/南一/翰林統整】\n日治時期實施差別教育，日本人讀「小學校」，台灣人讀「公學校」，資源與師資有別。但整體教育普及率大幅提升，為現代化提供人力。", mapPoints:[[25.04,121.51,"總督府"]]},
+            {year:"1908", title:"縱貫鐵路全通", desc:"西部貫通。", cause:"經濟掠奪。", figures:[], subTimeline:[{t:"路線",e:"基隆-高雄。"}], impact:"打破隔閡。", examFocus:"非一日生活圈。", textbook:"【康軒/南一/翰林統整】\n1908年縱貫鐵路全線通車，連結基隆與高雄，促進產業發展，打破南北隔閡，加速了資源的運送，是台灣交通史上的里程碑。", mapPoints:[[24.13,120.68,"台中接軌點"]]},
+            {year:"1915", title:"噍吧哖事件", desc:"最後武裝。", cause:"高壓。", figures:["余清芳"], subTimeline:[{t:"方式",e:"宗教。"}], impact:"轉非武裝。", examFocus:["西來庵。"], textbook:"【康軒/南一/翰林統整】\n余清芳利用西來庵的宗教信仰動員民眾抗日，在台南噍吧哖爆發激烈衝突。這是漢人最後一次大規模武裝抗日，此後台灣人轉而尋求政治與社會運動的體制內抗爭。", mapPoints:[[23.12,120.46,"玉井"]]},
+            {year:"1920s", title:"文化抗日", desc:"文協請願。", cause:"民族自決。", figures:["林獻堂","蔣渭水"], subTimeline:[{t:"活動",e:"議會請願15次。"}], impact:"啟蒙。", examFocus:"治警事件。", textbook:"【康軒/南一/翰林統整】\n林獻堂領導請願，蔣渭水成立文協，遭打壓仍不懈(治警事件)。文協透過演講、讀報社啟蒙民智，推動台灣議會設置請願運動。", mapPoints:[[24.06,120.69,"霧峰林家"],[25.044,121.515,"台北監獄(治警)"]]},
+            {year:"1922", title:"蓬萊米與農業", desc:"農業台灣。", cause:"日本缺米。", figures:["磯永吉","八田與一"], subTimeline:[{t:"品種",e:"蓬萊米。"},{t:"水利",e:"嘉南大圳。"}], impact:"米糖經濟。", examFocus:["磯永吉。"], textbook:"【康軒/南一/翰林統整】\n磯永吉培育出適合台灣種植的「蓬萊米」，配合八田與一興建的嘉南大圳，使台灣稻米產量大增，大量外銷日本，確立「農業台灣、工業日本」政策。", mapPoints:[[25.017,121.538,"台大農場"],[23.19,120.40,"烏山頭水庫"]]},
+            {year:"1930", title:"霧社事件", desc:"原住民抗日。", cause:"勞役。", figures:["莫那魯道"], subTimeline:[{t:"鎮壓",e:"毒氣彈。"}], impact:"檢討理蕃。", examFocus:"賽德克族。", textbook:"【康軒/南一/翰林統整】\n賽德克族馬赫坡頭目莫那魯道，因不滿日本長期強迫原住民勞役與文化壓迫，趁霧社公學校運動會起義。日軍調動飛機大砲甚至毒氣彈鎮壓。此事震驚國際，迫使日本重新檢討理蕃政策。", mapPoints:[[24.02,121.13,"霧社"]]},
+            {year:"1931", title:"嘉農 (KANO)", desc:"農業發展。", cause:"蓬萊米。", figures:["八田與一"], subTimeline:[{t:"成就",e:"甲子園亞軍。"}], impact:"農業台灣。", examFocus:["嘉義農林。"], textbook:"【康軒/南一/翰林統整】\n隨著嘉南大圳完工，嘉義農業發達。嘉義農林學校(KANO)棒球隊打進甲子園決賽，象徵著當時農業發展與體育成就。", mapPoints:[[23.48,120.45,"嘉義農林"]]},
+            {year:"1937", title:"皇民化", desc:"戰爭動員。", cause:"中日戰爭。", figures:["小林躋造"], subTimeline:[{t:"措施",e:"改名拜神社。"}], impact:"去漢化。", examFocus:["國語家庭。"], textbook:"【康軒/南一/翰林統整】\n1937年中日戰爭爆發，日本為了動員台灣人參戰，推行皇民化運動。強迫台灣人說日語(國語家庭)、改日本姓名、參拜神社，並徵召志願兵與高砂義勇隊上戰場。", mapPoints:[[25.078,121.526,"台灣神宮"]]}
+        ]},
+        'roc': { title:"戰後民國", desc:"民主經濟。", center:[24,121], zoom:7.5, events:[
+            {year:"1947", title:"二二八事件", desc:"族群悲劇。", cause:"緝菸血案。", figures:["陳儀"], subTimeline:[{t:"結果",e:"清鄉。"}], impact:"白色恐怖。", examFocus:["天馬茶房。"], textbook:"【康軒/南一/翰林統整】\n1947年2月27日，台北天馬茶房查緝私菸引發衝突，隔日爆發全島抗爭。由於陳儀政府長期施政不當、官員貪污與通膨，導致民怨爆發。隨後國軍登陸鎮壓，造成大量傷亡，是戰後影響最深遠的悲劇。", mapPoints:[[25.053,121.512,"天馬茶房"]]},
+            {year:"1949", title:"發行新台幣", desc:"幣制改革。", cause:"惡性通膨。", figures:[], subTimeline:[{t:"兌換",e:"4萬換1元。"}], impact:"穩定經濟。", examFocus:["四萬換一元。"], textbook:"【康軒/南一/翰林統整】\n戰後初期通貨膨脹嚴重，政府於1949年實施幣制改革，發行新台幣，規定以四萬圓舊台幣兌換一元新台幣，以穩定物價與經濟秩序。", mapPoints:[[25.03,121.51,"台灣銀行"]]},
+            {year:"1950s", title:"土地改革", desc:"耕者有其田。", cause:"穩定。", figures:["陳誠"], subTimeline:[{t:"3步",e:"減租>公地>耕者。"}], impact:"轉工業。", examFocus:"順序。", textbook:"【康軒/南一/翰林統整】\n政府為了穩定農村，依序實施「三七五減租」（減輕佃農負擔）、「公地放領」（政府賣地）、「耕者有其田」（徵收地主土地轉賣佃農）。這不僅讓佃農擁有土地，也將地主的資本引導至工商業，奠定了經濟發展的基礎。", mapPoints:[[24.061,120.699,"霧峰"]]},
+            {year:"1966", title:"高雄加工出口區", desc:"經濟起飛。", cause:"出口導向。", figures:[], subTimeline:[{t:"設立",e:"前鎮。"}], impact:"工業化。", examFocus:"亞洲四小龍。", textbook:"【康軒/南一/翰林統整】\n設立首個加工出口區，利用廉價勞力發展外銷，帶動台灣經濟奇蹟，使台灣從農業社會轉型為工業社會，成為亞洲四小龍之一。", mapPoints:[[22.58,120.31,"前鎮出口區"]]},
+            {year:"1968", title:"九年國教", desc:"延長教育。", cause:"產業升級。", figures:["蔣中正"], subTimeline:[{t:"實施",e:"免試入學。"}], impact:"素質升。", examFocus:"6變9年。", textbook:"【康軒/南一/翰林統整】\n為了提升國民素質以配合產業轉型，政府於1968年實施九年國民義務教育，將國民教育由6年延長至9年，初中改制為國民中學，免試入學。", mapPoints:[[25.035,121.518,"教育部"]]},
+            {year:"1970s", title:"十大建設", desc:"重工業。", cause:"石油危機。", figures:["蔣經國"], subTimeline:[{t:"內容",e:"中山高、核電。"}], impact:"現代化。", examFocus:"退出聯合國。", textbook:"【康軒/南一/翰林統整】\n1970年代面臨石油危機與退出聯合國的外交困境，蔣經國推動十大建設，包含中山高速公路、桃園機場、核能電廠、中國鋼鐵等，成功將台灣經濟由輕工業轉型為重工業。", mapPoints:[[25.078,121.233,"桃園機場"],[22.585,120.311,"中鋼"]]},
+            {year:"1979", title:"中美斷交", desc:"外交衝擊。", cause:"美中建交。", figures:["蔣經國"], subTimeline:[{t:"對策",e:"台灣關係法。"}], impact:"實質外交。", examFocus:"關係法。", textbook:"【康軒/南一/翰林統整】\n1979年美國與中華人民共和國建交，與中華民國斷交。美國國會隨後通過《台灣關係法》，維持美台雙方實質的經濟與文化關係，並提供防禦性武器。", mapPoints:[[25.040,121.512,"外交部"]]},
+            {year:"1979", title:"美麗島事件", desc:"民主運動。", cause:"人權遊行。", figures:["施明德"], subTimeline:[{t:"審判",e:"軍法大審。"}], impact:"加速民主。", examFocus:"高雄。", textbook:"【康軒/南一/翰林統整】\n《美麗島》雜誌社在高雄舉辦世界人權日遊行，與軍警爆發衝突。隨後的軍法大審引起國際關注，激發了更多人投入民主運動，是台灣民主化的重要轉捩點。", mapPoints:[[22.631,120.302,"高雄美麗島"]]},
+            {year:"1980", title:"新竹科學園區", desc:"高科技產業。", cause:"產業升級。", figures:[], subTimeline:[{t:"設立",e:"新竹。"}], impact:"矽島。", examFocus:"半導體。", textbook:"【康軒/南一/翰林統整】\n為了促進產業升級，政府於1980年設立新竹科學工業園區，引進高科技人才與技術，發展半導體、電腦等產業，使台灣成為全球知名的「矽島」。", mapPoints:[[24.78,121.00,"竹科"]]},
+            {year:"1987", title:"解嚴", desc:"民主化。", cause:"壓力。", figures:["蔣經國"], subTimeline:[{t:"開放",e:"黨禁報禁。"}], impact:"自由。", examFocus:"1987年。", textbook:"【康軒/南一/翰林統整】\n1987年蔣經國總統宣佈解除長達38年的戒嚴令，開放黨禁與報禁。隨後李登輝總統推動修憲，終止動員戡亂時期，並於1996年實施首次總統直選。", mapPoints:[[25.04,121.51,"總統府"]]},
+            {year:"1991", title:"環島鐵路", desc:"南迴通車。", cause:"交通網。", figures:[], subTimeline:[{t:"完成",e:"南迴線。"}], impact:"環島。", examFocus:"交通完善。", textbook:"【康軒/南一/翰林統整】\n1991年南迴鐵路通車，標誌著台灣環島鐵路網正式完成，全台交通網更加完善。", mapPoints:[[22.43,120.60,"南迴鐵路"]]},
+            {year:"2000", title:"政黨輪替", desc:"民主里程碑。", cause:"選舉。", figures:[], subTimeline:[{t:"結果",e:"陳水扁當選。"}], impact:"政權和平轉移。", examFocus:"首次輪替。", textbook:"【康軒/南一/翰林統整】\n2000年總統大選，由民進黨候選人陳水扁當選，結束了國民黨長期的執政，實現了中華民國歷史上首次的政黨輪替，是台灣民主發展的重要里程碑。", mapPoints:[[25.04,121.51,"總統府"]]},
+            {year:"2002", title:"加入WTO", desc:"國際化。", cause:"全球化。", figures:[], subTimeline:[{t:"入會",e:"台澎金馬。"}], impact:"市場開放。", examFocus:"名稱。", textbook:"【康軒/南一/翰林統整】\n台灣以「台澎金馬個別關稅領域」名義加入世界貿易組織(WTO)，正式進入全球化市場體系。", mapPoints:[[25.04,121.51,"台北"]]},
+            {year:"2007", title:"台灣高鐵", desc:"一日生活圈。", cause:"高速交通。", figures:[], subTimeline:[{t:"通車",e:"北高90分。"}], impact:"取代國內線。", examFocus:"一日生活圈。", textbook:"【康軒/南一/翰林統整】\n台灣高速鐵路通車，縮短了南北交通時間，形成「西部一日生活圈」，並取代了西部的國內航線。", mapPoints:[[22.68,120.30,"左營高鐵站"]]},
+            {year:"2014", title:"十二年國教", desc:"教育改革。", cause:"素養。", figures:[], subTimeline:[{t:"2019",e:"108課綱。"}], impact:"多元。", examFocus:"核心素養。", textbook:"【康軒/南一/翰林統整】\n為了紓緩升學壓力，政府實施十二年國民基本教育。2019年上路的「108課綱」強調核心素養，希望培養學生解決問題與終身學習的能力。", mapPoints:[[25.035,121.518,"教育部"]]}
+        ]}
+    };
+
+    function switchPage(id) {
+        document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('active'));
+        document.querySelector(`.nav-item[onclick="switchPage('${id}')"]`).classList.add('active');
+        document.querySelectorAll('.page').forEach(e => e.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        // 捲到內容頂部，避免上一頁捲動位置影響
+        document.querySelector('.main-content').scrollTop = 0;
+        if (historyDB[id]) setTimeout(() => initMap(id), 100);
+    }
+
+    function initMap(key) {
+        const d = historyDB[key];
+        const c = document.getElementById(`map-${key}`);
+        if (!c) return;
+        if (!c.map) {
+            c.map = L.map(`map-${key}`).setView(d.center, d.zoom);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OSM'
+            }).addTo(c.map);
+            d.events.forEach(e => {
+                if (e.mapPoints && Array.isArray(e.mapPoints)) {
+                    e.mapPoints.forEach(p => {
+                        L.marker([p[0], p[1]]).addTo(c.map).bindPopup(`<b>${p[2]}</b>`);
+                    });
+                }
+            });
+        } else {
+            setTimeout(() => c.map.invalidateSize(), 200);
+        }
+    }
+
+    function render() {
+        const body = document.getElementById('comparison-body');
+        comparisonData.forEach(r => {
+            body.innerHTML += `<tr><td class="col-year">${r.y}</td><td>${r.w}</td><td>${r.t}</td></tr>`;
+        });
+        
+        let mt = '';
+        Object.keys(historyDB).forEach(k => {
+            const d = historyDB[k];
+            mt += `<div class="mt-group-title">${d.title}</div>`;
+            let html = `<h1 style="color:var(--primary);border-bottom:3px double #ccc;padding-bottom:10px;">${d.title}</h1><p>${d.desc}</p><div id="map-${k}" class="map-wrapper"></div><div class="master-timeline">`;
+            d.events.forEach((e, i) => {
+                const card = `<div class="mt-event" onclick="openModal('${k}',${i})"><div class="mt-dot"></div><span class="mt-year">${e.year}</span><span class="mt-title">${e.title}</span></div>`;
+                mt += card;
+                html += card;
+            });
+            html += '</div>';
+            document.getElementById(k).innerHTML = html;
+        });
+        document.getElementById('master-timeline').innerHTML = mt;
+    }
+
+    function openModal(k, i) {
+        currentEvent = historyDB[k].events[i];
+        document.getElementById('m-title').innerText = currentEvent.year + ' ' + currentEvent.title;
+        document.getElementById('m-desc').innerText = currentEvent.desc;
+        document.getElementById('m-cause').innerText = currentEvent.cause;
+        document.getElementById('m-impact').innerText = currentEvent.impact;
+        document.getElementById('m-subtimeline').innerHTML = currentEvent.subTimeline
+            .map(t => `<li><span class="st-time">${t.t}</span>${t.e}</li>`).join('');
+
+        // 關鍵人物籌碼
+        document.getElementById('m-figures').innerHTML =
+            (currentEvent.figures && currentEvent.figures.length)
+                ? currentEvent.figures.map(f => `<span class="figure-chip" onclick="openPerson('${f}')">${f}</span>`).join('')
+                : '無特定人物';
+
+        // 考點：自動兼容字串或陣列
+        const examFocus = currentEvent.examFocus;
+        const examArray = Array.isArray(examFocus)
+            ? examFocus
+            : (examFocus ? [examFocus] : []);
+        document.getElementById('m-exam-list').innerHTML =
+            examArray.map(e => `<li>${e}</li>`).join('');
+
+        document.getElementById('event-modal').style.display = 'flex';
+    }
+
+    function closeEventModal() {
+        document.getElementById('event-modal').style.display = 'none';
+    }
+
+    function openTextbookModal() {
+        if (!currentEvent) return;
+        document.getElementById('tb-title').innerText = currentEvent.title;
+        document.getElementById('tb-content').innerText = currentEvent.textbook;
+        document.getElementById('textbook-modal').style.display = 'flex';
+    }
+
+    function closeTextbookModal() {
+        document.getElementById('textbook-modal').style.display = 'none';
+    }
+
+    function openPerson(n) {
+        const p = personDB[n];
+        if (p) {
+            document.getElementById('p-name').innerText = n;
+            document.getElementById('p-role').innerText = p.role;
+            document.getElementById('p-desc').innerText = p.desc;
+            document.getElementById('p-exam').innerText = p.exam;
+            document.getElementById('person-modal').style.display = 'block';
+        } else {
+            alert('建置中');
+        }
+    }
+
+    function closePersonModal() {
+        document.getElementById('person-modal').style.display = 'none';
+    }
+
+    window.onload = function() {
+        if (document.getElementById('pre')) render();
+    };
+</script>
+</body>
+</html>
